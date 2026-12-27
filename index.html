@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code a song</title>
+<meta name="claude:search" content="A beginner Python playground where you write short programs and hear them play as music. Nine small lessons cover notes, numbers, variables, loops, lists, functions, if and layers, with an editor, a colored note roll that moves as the song plays, four demo songs, and a list of commands to tap. White page with bright note colors, similar in spirit to Strudel or a live coding music editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css">
+<style>
+:root{color-scheme:light;--ink:#17181c;--soft:#5a5d66;--line:#c9ccd4;--go:#1d4ed8;--now:#ffe37a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fredoka,"Arial Rounded MT Bold",sans-serif;font-weight:600;line-height:1.1;margin:0}
+button{font:inherit;color:inherit;background:#fff;border:2px solid var(--line);border-radius:10px;min-height:44px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding-block:18px 12px}
+h1{font-size:34px;margin-bottom:12px}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+#demos{margin-top:8px;align-items:center}
+#demos strong{margin-right:4px}
+nav button[aria-current=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+</style>
+<header class="w">
+  <h1>Code a song</h1>
+  <nav id="nav" aria-label="Lessons"></nav>
+  <nav id="demos" aria-label="Demo songs"><strong>Demo songs</strong></nav>
+</header>
+
+<style>
+#roll{position:relative;height:210px;overflow-x:auto;overflow-y:hidden;border-block:2px solid var(--ink);background:#fff}
+#lane{position:relative;height:100%;min-width:100%}
+#lane i{position:absolute;top:0;bottom:0;width:1px;background:#e4e6eb}
+#lane b{position:absolute;border-radius:7px;color:#fff;font:700 15px/1 "Atkinson Hyperlegible",Verdana,sans-serif;display:flex;align-items:center;padding-left:8px;overflow:hidden;white-space:nowrap}
+#lane b.on{outline:4px solid var(--ink);z-index:1}
+#head{position:absolute;top:0;bottom:0;left:0;width:4px;background:var(--ink);z-index:2;display:none}
+</style>
+<div id="roll" tabindex="0" role="img" aria-label="The song drawn as colored blocks"><div id="lane"></div></div>
+
+<style>
+#bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:14px}
+#play{background:var(--go);border-color:var(--go);color:#fff;font-weight:700;font-size:19px;min-width:120px;min-height:52px}
+#play:disabled{opacity:.5;cursor:wait}
+#stop{min-height:52px;min-width:90px;font-weight:700}
+#loop[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+#reset{margin-left:auto}
+#grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px;padding-bottom:48px}
+h2{font-size:24px}
+#say{margin:4px 0 12px;max-width:62ch}
+#try{margin:14px 0 0;font-weight:700;max-width:62ch}
+.CodeMirror{height:auto;min-height:230px;border:2px solid var(--ink);border-radius:10px;font:500 19px/1.6 "JetBrains Mono",Consolas,monospace;color:var(--ink)}
+.CodeMirror-scroll{min-height:226px}
+.CodeMirror-focused{outline:3px solid var(--go);outline-offset:2px}
+.CodeMirror-gutters{background:#fff;border-right:1px solid var(--line)}
+.CodeMirror-linenumber{color:var(--soft)}
+.cm-s-default .cm-keyword{color:#7a1fa2;font-weight:700}
+.cm-s-default .cm-string{color:#0a6b3d}
+.cm-s-default .cm-number{color:#b3261e}
+.cm-s-default .cm-comment{color:#5a5d66}
+.cm-s-default .cm-builtin,.cm-s-default .cm-variable,.cm-s-default .cm-def{color:var(--ink)}
+.now{background:var(--now)}
+.bad{background:#ffd0cc}
+#msg{margin:12px 0 0;padding:10px 14px;border:3px solid #b3261e;border-radius:10px;font-weight:700}
+#out{margin:12px 0 0;padding:10px 14px;border:2px solid var(--line);border-radius:10px;font:500 17px/1.5 "JetBrains Mono",Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow-y:auto}
+#cmds{display:grid;gap:8px;margin-top:4px}
+#cmds p{margin:0 0 4px}
+#cmds button{text-align:left;padding:7px 12px;line-height:1.35}
+#cmds code{font:500 16px/1.4 "JetBrains Mono",Consolas,monospace;display:block;overflow-wrap:anywhere}
+#cmds span{color:var(--soft);font-size:15px}
+@media(max-width:680px){#grid{grid-template-columns:minmax(0,1fr)}#roll{height:170px}.CodeMirror{font-size:17px}}
+</style>
+<main class="w">
+  <div id="bar">
+    <button id="play" disabled>Loading</button>
+    <button id="stop">Stop</button>
+    <button id="loop" aria-pressed="false">Repeat: off</button>
+    <button id="reset">Start over</button>
+  </div>
+  <div id="grid">
+    <section>
+      <h2 id="name"></h2>
+      <p id="say"></p>
+      <div id="ed"></div>
+      <div id="msg" role="alert" hidden></div>
+      <div id="out" aria-label="Printed text" hidden></div>
+      <p id="try"></p>
+    </section>
+    <section>
+      <h2>Commands</h2>
+      <div id="cmds"><p>Tap one to add it to your code.</p></div>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// ---------- Lessons: edit the text and code here ----------
+const LESSONS = [
+{tab:'Notes', say:'The computer reads your code from top to bottom. Each line plays one note.',
+ code:`play("C")
+play("D")
+play("E")
+play("C")`,
+ go:'Try it: change one letter. Then add a new line that plays "G".'},
+{tab:'Numbers', say:'A number after the note says how many beats it lasts. rest is silence.',
+ code:`play("E", 1)
+play("E", 1)
+play("G", 2)
+rest(1)
+play("C", 3)`,
+ go:'Try it: make the last note longer. Then make the rest shorter.'},
+{tab:'Variables', say:'A variable is a name that remembers something. Change it once and it changes everywhere.',
+ code:`speed = 120
+note = "G"
+
+tempo(speed)
+play(note)
+play("E")
+play(note)
+play("C")
+play(note)`,
+ go:'Try it: change speed to 240. Then change note to "A".'},
+{tab:'Loops', say:'A loop repeats the lines that are pushed in under it.',
+ code:`for i in range(4):
+    drum("kick")
+    drum("hat")
+    drum("snare")
+    drum("hat")`,
+ go:'Try it: change 4 to 8. Then change one "hat" to "clap".'},
+{tab:'Lists', say:'A list keeps many notes in order. The loop plays them one at a time.',
+ code:`song = ["E", "D", "C", "D", "E", "E", "E"]
+
+for note in song:
+    play(note)`,
+ go:'Try it: add two more notes to the end of the list.'},
+{tab:'Functions', say:'def teaches the computer a new word. Then you can use that word any time.',
+ code:`def high():
+    play("G", 0.5)
+    play("A", 0.5)
+    play("G", 1)
+
+def low():
+    play("C", 1)
+    play("E", 1)
+
+high()
+low()
+high()`,
+ go:'Try it: add low() at the end. Then make your own function.'},
+{tab:'If', say:'if lets the computer choose. Here i counts 0, 1, 2, 3, 4, 5, 6, 7.',
+ code:`for i in range(8):
+    if i < 4:
+        play("C")
+    else:
+        play("G")`,
+ go:'Try it: change 4 to 6. What do you hear?'},
+{tab:'Layers', say:'layer() goes back to the start, so the next part plays at the same time.',
+ code:`tempo(140)
+
+for i in range(4):
+    drum("kick")
+    drum("snare")
+
+layer()
+sound("bass")
+for note in ["C3", "C3", "A2", "G2"]:
+    play(note, 2)
+
+layer()
+sound("bell")
+for note in ["E", "G", "C5", "G", "A", "C5", "B", "G"]:
+    play(note)`,
+ go:'Try it: turn Repeat on. Then change the sound of one layer.'},
+{tab:'My song', say:'Make your own song here. Your code is saved on this computer.',
+ code:`tempo(120)
+sound("piano")
+
+play("C")
+`,
+ go:''},
+// Demo songs
+{tab:'Brain rot', demo:1, say:'A silly song made from three silly sounds. Turn Repeat on.',
+ code:`tempo(160)
+sound("game")
+
+def brr():
+    for i in range(4):
+        play("C5", 0.25)
+        play("C#5", 0.25)
+
+def boing():
+    for note in ["C", "E", "G", "C5"]:
+        play(note, 0.5)
+
+def bonk():
+    play(["C3", "C#3"])
+    rest(1)
+
+for i in range(4):
+    brr()
+    boing()
+    brr()
+    bonk()
+
+layer()
+for i in range(16):
+    drum("kick", 0.5)
+    drum("hat", 0.5)
+    drum("clap", 0.5)
+    drum("hat", 0.5)
+
+layer()
+sound("bass")
+for note in ["C3", "A2", "F2", "G2"]:
+    for i in range(8):
+        play(note, 0.5)
+        rest(0.5)
+`, go:''},
+{tab:'80s pop', demo:1, say:'A funky bass line with a steady dance beat. Turn Repeat on.',
+ code:`tempo(116)
+
+# Drums
+for i in range(16):
+    drum("kick")
+    drum("snare")
+
+layer()
+for i in range(64):
+    drum("hat", 0.5)
+
+# Funky bass
+layer()
+sound("bass")
+for i in range(8):
+    play("D3", 0.75)
+    play("D3", 0.25)
+    play("F3", 0.5)
+    play("G3", 0.5)
+    rest(0.5)
+    play("A3", 0.5)
+    play("C4", 0.5)
+    play("A3", 0.5)
+
+# Chords
+layer()
+sound("piano")
+for i in range(8):
+    rest(1)
+    play(["F", "A", "C5"], 0.5)
+    rest(1.5)
+    play(["G", "B", "D5"], 0.5)
+    rest(0.5)
+
+# Tune: starts after 4 bars
+layer()
+sound("bell")
+rest(16)
+for i in range(2):
+    play("A", 0.5)
+    play("C5", 0.5)
+    play("D5", 1)
+    rest(0.5)
+    play("C5", 0.5)
+    play("A", 1)
+    play("G", 0.5)
+    play("A", 0.5)
+    play("G", 0.5)
+    play("F", 0.5)
+    play("D", 1)
+    rest(1)
+`, go:''},
+{tab:'Drum n bass', demo:1, say:'Very fast drums with slow, deep bass. Turn Repeat on.',
+ code:`tempo(174)
+
+# Fast drums
+for i in range(16):
+    drum("kick")
+    drum("snare")
+    rest(0.5)
+    drum("kick", 0.5)
+    drum("snare")
+
+layer()
+for i in range(128):
+    drum("hat", 0.5)
+
+# Slow bass
+layer()
+sound("bass")
+for i in range(2):
+    for note in ["A2", "F2", "C3", "G2"]:
+        play(note, 3)
+        play(note, 1.5)
+        play(note, 0.5)
+        play(note, 3)
+
+# Bells: start halfway
+layer()
+sound("bell")
+rest(32)
+for i in range(4):
+    for note in ["A", "C5", "E5", "B"]:
+        play(note, 1.5)
+        rest(0.5)
+`, go:''},
+{tab:'Bukharian', demo:1, say:'A dance in 6/8 time, like an ufar. The drums play the part of the doira, a frame drum.',
+ code:`tempo(150)
+
+# Doira drum, 6 quick counts
+def doira():
+    drum("kick", 1)
+    drum("clap", 0.5)
+    drum("kick", 0.5)
+    drum("clap", 0.5)
+    drum("hat", 0.5)
+
+for i in range(16):
+    doira()
+
+# Tune
+def first():
+    for note in ["A", "B", "C5", "B", "A", "G"]:
+        play(note, 0.5)
+    play("A", 1.5)
+    play("E", 1.5)
+
+def second():
+    for note in ["C5", "D5", "E5", "D5", "C5", "B"]:
+        play(note, 0.5)
+    play("C5", 1)
+    play("B", 0.5)
+    play("A", 1.5)
+
+layer()
+sound("piano")
+for i in range(2):
+    first()
+    first()
+    second()
+    second()
+
+# Low string
+layer()
+sound("bass")
+for i in range(16):
+    play("A2", 1.5)
+    play("E3", 1.5)
+`, go:''}
+];
+const CMDS = [
+ ['play("C")','play a note, A to G'],
+ ['play("C", 2)','hold it for 2 beats'],
+ ['play(["C", "E", "G"])','play notes together'],
+ ['drum("kick")','kick, snare, hat, clap'],
+ ['rest(1)','silence'],
+ ['sound("piano")','piano, bell, bass, game'],
+ ['tempo(120)','speed: bigger is faster'],
+ ['layer()','go back to the start'],
+];
+
+// ---------- Music ----------
+const STEP = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const COLOR = {C:'#c62828',D:'#b45309',E:'#8a6d00',F:'#2e7d32',G:'#00796b',A:'#5e35b1',B:'#c2185b'};
+const DRUMS = ['kick','snare','hat','clap'], SOUNDS = ['piano','bell','bass','game'];
+const MAX = 2000;
+let ev, cur, end, spb, voice, printed, line = 1;
+
+const oops = (T, m) => { throw new Sk.builtin[T](m); };
+const js = v => v === undefined ? undefined : Sk.ffi.remapToJs(v);
+function pitch(n){
+  if (typeof n !== 'string') oops('ValueError', 'Put the note in quotes, like play("C").');
+  const m = /^\s*([A-Ga-g])([#b]?)([1-7]?)\s*$/.exec(n);
+  if (!m) oops('ValueError', `"${n}" is not a note. Use one letter from A to G, like "C".`);
+  const L = m[1].toUpperCase(), oct = +(m[3] || 4);
+  return {label:L + m[2] + (m[3] || ''), color:COLOR[L], midi:12*(oct+1) + STEP[L] + (m[2]==='#') - (m[2]==='b')};
+}
+function beats(v){
+  if (v === undefined) return 1;
+  const n = js(v);
+  if (typeof n !== 'number' || !(n > 0) || n > 64) oops('ValueError', 'Beats must be a number bigger than 0, like 1 or 2.');
+  return n;
+}
+function add(e, b){
+  if (ev.length >= MAX) oops('ValueError', 'This song is too long. Does your loop ever stop?');
+  ev.push({t:cur, d:b*spb, line, ...e});
+}
+function move(b){ cur += b*spb; end = Math.max(end, cur); }
+function pick(v, list, what){
+  const n = String(js(v)).toLowerCase();
+  if (!list.includes(n)) oops('ValueError', `There is no ${what} called "${n}". Pick one: ${list.join(', ')}.`);
+  return n;
+}
+const API = {
+  play:[1,2,(n,b)=>{ const x = js(n), d = beats(b), all = Array.isArray(x) ? x : [x];
+    all.map(pitch).forEach(p => add({...p, voice}, d)); move(d); }],
+  drum:[1,2,(n,b)=>{ const k = pick(n, DRUMS, 'drum'), d = beats(b);
+    add({drum:k, label:k, color:'#3f434d', midi:-DRUMS.indexOf(k)}, d); move(d); }],
+  rest:[0,1,b=>move(beats(b))],
+  sound:[1,1,n=>{ voice = pick(n, SOUNDS, 'sound'); }],
+  tempo:[1,1,n=>{ const x = js(n);
+    if (typeof x !== 'number' || x < 30 || x > 400) oops('ValueError', 'tempo needs a number from 30 to 400.');
+    spb = 60/x; }],
+  layer:[0,0,()=>{ cur = 0; }]
+};
+
+// ---------- Run Python ----------
+const ready = typeof Sk !== 'undefined' && typeof CodeMirror !== 'undefined';
+if (ready) {
+  // Remember which line is running, so it can light up when its note plays.
+  const compile = Sk.compile;
+  Sk.compile = (...a) => { const r = compile(...a);
+    r.code = r.code.replace(/\$currLineNo = (\d+);/g, '$currLineNo = Sk.songLine = $1;'); return r; };
+  for (const [name,[lo,hi,fn]] of Object.entries(API)) {
+    Sk.builtins[name] = new Sk.builtin.func((...a) => {
+      if (a.length < lo) oops('TypeError', `${name}() needs something inside the ( ).`);
+      if (a.length > hi) oops('TypeError', `${name}() has too many things inside the ( ).`);
+      line = Sk.songLine || 1; fn(...a); return Sk.builtin.none.none$;
+    });
+  }
+}
+function run(code){
+  ev = []; cur = 0; end = 0; spb = .5; voice = 'piano'; printed = '';
+  Sk.configure({
+    output:s => { if (printed.length < 5000) printed += s; },
+    read:f => { const F = Sk.builtinFiles && Sk.builtinFiles.files; if (!F || F[f] === undefined) throw 'File not found: ' + f; return F[f]; },
+    __future__:Sk.python3, execLimit:1500
+  });
+  Sk.execStart = Date.now();
+  try { Sk.importMainWithBody('<stdin>', false, code, false); return null; }
+  catch (e) { return explain(e, code); }
+}
+// The two most common beginner slips: a missing colon, and wrong spaces.
+function layout(code, ln){
+  const L = code.split('\n'), pad = s => /^\s*/.exec(s)[0].length;
+  for (let i = 0; i < L.length; i++) {
+    const s = L[i].replace(/#.*$/, '').trimEnd(); if (!s.trim()) continue;
+    if (/^\s*(for|while|if|elif|else|def)\b/.test(s) && !s.includes(':')) return [i+1, 'This line needs a : at the end.'];
+    let j = i + 1; while (j < L.length && !L[j].replace(/#.*$/, '').trim()) j++;
+    if (j >= L.length) { if (s.endsWith(':')) return [i+1, 'Add a line under this one, pushed in 4 spaces.']; break; }
+    if (s.endsWith(':') && pad(L[j]) <= pad(s)) return [j+1, 'Push this line in 4 spaces so it is inside the line above.'];
+    if (j + 1 === ln && !/[:,(\[{]$/.test(s) && pad(L[j]) > pad(s)) return [j+1, 'This line has extra spaces at the start. Line it up with the line above.'];
+  }
+  return null;
+}
+function explain(e, code){
+  const type = e.tp$name || '', raw = e.args && e.args.v && e.args.v[0];
+  const m = raw && raw.v !== undefined ? String(raw.v) : String(e);
+  // The outermost entry in the user's program is where to look.
+  let ln = e.traceback && e.traceback.length ? e.traceback[0].lineno : null;
+  if (/Syntax|Indent|Token/.test(type) && !ln) { const v = e.args.v.map(x => x && x.v).filter(x => typeof x === 'number'); ln = v[0] || null; }
+  const total = code.split('\n').length; if (ln) ln = Math.min(ln, total);
+  let t = m, k;
+  if (type === 'NameError' && (k = /name '(.+?)'/.exec(m))) t = /^[A-G][#b]?[1-7]?$/.test(k[1])
+      ? `Notes need quotes. Write "${k[1]}".` : `Python does not know the word ${k[1]}. Check the spelling. Does it need quotes?`;
+  else if (/Syntax|Indent|Token/.test(type) && (k = layout(code, ln))) { ln = k[0]; t = k[1]; }
+  else if (/Indent/.test(type) || /indent/i.test(m)) t = 'Check the spaces at the start of the line. Lines inside a loop, if or def are pushed in 4 spaces.';
+  else if (/Syntax|Token/.test(type)) t = 'Python cannot read this. Look here, and on the line above, for a missing quote " or ) or : or comma.';
+  else if (type === 'TimeLimitError') t = 'Your code never stops. Check your loop.';
+  else if (!/^(ValueError|TypeError)$/.test(type)) t = `${type || 'Error'}: ${m}`;
+  return {line:ln, text:(ln ? `Line ${ln}: ` : '') + t};
+}
+
+// ---------- Sound ----------
+let ac, bus, noise, timer, raf, t0 = 0, next = 0, lap = 0, on = false, loop = false;
+function audio(){
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    noise = ac.createBuffer(1, ac.sampleRate/2, ac.sampleRate);
+    const d = noise.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  }
+  ac.resume();
+}
+function osc(type, f, t, d, vol, decay){
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + .008);
+  g.gain.setTargetAtTime(decay ? 0 : vol*.7, t + .01, decay || .1);
+  g.gain.setTargetAtTime(0, t + Math.max(.03, d - .04), .03);
+  o.connect(g).connect(bus); o.start(t); o.stop(t + d + .25);
+  return o;
+}
+function hiss(t, d, vol, freq, type){
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise; f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  s.connect(f).connect(g).connect(bus); s.start(t); s.stop(t + d);
+}
+function fire(e, t){
+  if (e.drum) {
+    if (e.drum === 'kick') osc('sine', 150, t, .3, .9, .1).frequency.exponentialRampToValueAtTime(45, t + .12);
+    if (e.drum === 'snare') { hiss(t, .18, .5, 1500, 'highpass'); osc('triangle', 190, t, .1, .35, .04); }
+    if (e.drum === 'hat') hiss(t, .06, .35, 7000, 'highpass');
+    if (e.drum === 'clap') [0,.012,.026].forEach(x => hiss(t + x, .12, .45, 1400, 'bandpass'));
+    return;
+  }
+  const f = 440 * 2**((e.midi - 69)/12), d = e.d;
+  if (e.voice === 'piano') { osc('triangle', f, t, d, .38, .55); osc('sine', f*2, t, d, .1, .2); }
+  if (e.voice === 'bell') { osc('sine', f*2, t, d + .3, .24, .4); osc('sine', f*5.4, t, d, .06, .12); }
+  if (e.voice === 'bass') { osc('triangle', f, t, d, .55); osc('sine', f*2, t, d, .15); }
+  if (e.voice === 'game') osc('square', f, t, d, .13);
+}
+function start(){
+  audio(); quiet();
+  bus = ac.createGain(); bus.gain.value = .6;
+  const c = ac.createDynamicsCompressor(); bus.connect(c).connect(ac.destination);
+  bus.out = c;
+  ev.sort((a,b) => a.t - b.t);
+  t0 = ac.currentTime + .1; next = 0; lap = 0; on = true;
+  timer = setInterval(pump, 25); pump(); raf = requestAnimationFrame(frame);
+}
+function pump(){
+  const far = ac.currentTime + .2;
+  while (on) {
+    if (next >= ev.length) {
+      if (!loop || t0 + (lap+1)*end > far) break;
+      lap++; next = 0;
+    }
+    const t = t0 + lap*end + ev[next].t;
+    if (t > far) break;
+    fire(ev[next++], Math.max(t, ac.currentTime));
+  }
+  if (!loop && next >= ev.length && ac.currentTime > t0 + (lap+1)*end + .3) quiet();
+}
+function quiet(){
+  clearInterval(timer); cancelAnimationFrame(raf); on = false;
+  if (bus) { bus.gain.setTargetAtTime(0, ac.currentTime, .01); const b = bus; setTimeout(() => b.out.disconnect(), 120); bus = null; }
+  $('head').style.display = 'none';
+  lit.forEach(i => $('lane').querySelector(`[data-i="${i}"]`)?.classList.remove('on')); lit = [];
+  mark([]);
+}
+
+// ---------- Picture ----------
+let lit = [], marks = [], px = 90, blocks = [];
+function draw(){
+  const rows = [...new Set(ev.map(e => e.midi))].sort((a,b) => b - a);
+  const H = $('roll').clientHeight, W = $('roll').clientWidth;
+  const short = ev.reduce((m,e) => Math.min(m, e.d), 1);
+  px = Math.min(400, Math.max(end ? (W - 8)/end : 90, 56/short));
+  const h = Math.min(38, (H - 20)/Math.max(1, rows.length)), top = (H - h*rows.length)/2;
+  let grid = ''; for (let s = 0; s <= Math.min(end, 600); s += spb) grid += `<i style="left:${s*px}px"></i>`;
+  ev.sort((a,b) => a.t - b.t);
+  $('lane').style.width = end*px + 8 + 'px';
+  $('lane').innerHTML = grid + ev.map((e,i) => `<b data-i="${i}" style="left:${e.t*px+2}px;width:${Math.max(8, e.d*px-4)}px;top:${top + rows.indexOf(e.midi)*h + 2}px;height:${h-4}px;background:${e.color};${h<20?'font-size:'+Math.max(9,h-5)+'px':''}">${e.label}</b>`).join('') + '<div id="head"></div>';
+  blocks = [...$('lane').querySelectorAll('b')];
+  $('roll').scrollLeft = 0;
+}
+function frame(){
+  if (!on) return;
+  const n = ac.currentTime - t0, x = loop || n < end ? ((n % end) + end) % end : end;
+  const nowOn = []; if (n >= 0) ev.forEach((e,i) => { if (x >= e.t && x < e.t + e.d - .03) nowOn.push(i); });
+  if (nowOn.join() !== lit.join()) {
+    lit.forEach(i => blocks[i]?.classList.remove('on'));
+    nowOn.forEach(i => blocks[i]?.classList.add('on'));
+    lit = nowOn; mark([...new Set(lit.map(i => ev[i].line))]);
+  }
+  const hd = $('head'), R = $('roll');
+  hd.style.display = n < 0 ? 'none' : 'block'; hd.style.transform = `translateX(${x*px}px)`;
+  if (R.scrollWidth > R.clientWidth && (x*px < R.scrollLeft || x*px > R.scrollLeft + R.clientWidth*.8)) R.scrollLeft = x*px - R.clientWidth*.15;
+  raf = requestAnimationFrame(frame);
+}
+
+// ---------- Page ----------
+const get = k => { try { return localStorage.getItem('song:' + k); } catch { return null; } };
+const put = (k,v) => { try { v === null ? localStorage.removeItem('song:' + k) : localStorage.setItem('song:' + k, v); } catch {} };
+let cm, at = 0, bad = null, loading = false;
+function mark(lines){
+  if (!cm) return;
+  marks.forEach(h => cm.removeLineClass(h, 'background', 'now'));
+  marks = lines.filter(l => l <= cm.lineCount()).map(l => cm.addLineClass(l-1, 'background', 'now'));
+}
+function show(err){
+  if (bad) cm.removeLineClass(bad, 'background', 'bad'); bad = null;
+  $('msg').hidden = !err; $('msg').textContent = err ? err.text : '';
+  if (err && err.line) bad = cm.addLineClass(err.line-1, 'background', 'bad');
+  $('out').hidden = !printed; $('out').textContent = printed || '';
+}
+function open(i){
+  if (on) quiet();
+  at = i; put('at', i); const L = LESSONS[i];
+  $('name').textContent = L.tab; $('say').textContent = L.say; $('try').textContent = L.go;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', +b.dataset.n === i));
+  if (!cm) return;
+  loading = true; cm.setValue(get('code' + i) ?? L.code); cm.clearHistory(); loading = false;
+  run(cm.getValue()); draw(); printed = ''; show(null);
+}
+function play(){
+  if (!cm) return;
+  if (on) quiet();
+  const err = run(cm.getValue());
+  if (!err && !ev.length && !printed) printed = 'No notes yet. Add a line like play("C").';
+  draw(); show(err);
+  if (!err && ev.length) start();
+}
+function setLoop(v){
+  if (on && !v) t0 += lap*end, lap = 0;
+  loop = v; $('loop').setAttribute('aria-pressed', v); $('loop').textContent = 'Repeat: ' + (v ? 'on' : 'off');
+}
+LESSONS.forEach((l,i) => $(l.demo ? 'demos' : 'nav').insertAdjacentHTML('beforeend', `<button data-n="${i}">${l.tab}</button>`));
+$('nav').onclick = $('demos').onclick = e => { const b = e.target.closest('button'); if (b) open(+b.dataset.n); };
+$('cmds').insertAdjacentHTML('beforeend', CMDS.map(([c,d],i) => `<button data-c="${i}"><code>${c}</code><span>${d}</span></button>`).join(''));
+$('cmds').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !cm) return;
+  const c = CMDS[b.dataset.c][0], l = cm.getCursor().line, s = cm.getLine(l), pad = /^\s*/.exec(s)[0];
+  if (s.trim()) { const p = pad + (/:\s*$/.test(s) ? '    ' : ''); cm.replaceRange('\n' + p + c, {line:l, ch:s.length}); cm.setCursor(l+1, 999); }
+  else { cm.replaceRange(c, {line:l, ch:s.length}); cm.setCursor(l, 999); }
+  cm.focus();
+};
+$('play').onclick = play;
+$('stop').onclick = () => { if (on) quiet(); };
+$('loop').onclick = () => setLoop(!loop);
+$('reset').onclick = () => { put('code' + at, null); open(at); };
+if (ready) {
+  cm = CodeMirror($('ed'), {mode:'python', lineNumbers:true, indentUnit:4, lineWrapping:true, viewportMargin:Infinity,
+    extraKeys:{'Ctrl-Enter':play, 'Cmd-Enter':play, Tab:c => c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    '), 'Shift-Tab':'indentLess'}});
+  cm.getInputField().setAttribute('aria-label', 'Your Python code');
+  cm.on('change', () => { if (!loading) { put('code' + at, cm.getValue()); if (bad) show(null); } });
+  $('play').disabled = false; $('play').textContent = 'Play';
+} else {
+  $('play').textContent = 'Not loaded';
+  $('msg').hidden = false; $('msg').textContent = 'Python did not load. Check the internet connection and reload the page.';
+}
+open(Math.min(LESSONS.length - 1, +get('at') || 0));
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (cm && !on) draw(); }, 150); });
+}
+</script>
+</body>
+</html>
