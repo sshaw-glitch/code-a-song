@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Code a song</title>
-<meta name="claude:search" content="A beginner Python playground where you write short programs and hear them play as music. Nine small lessons cover notes, numbers, variables, loops, lists, functions, if and layers, with an editor, a colored note roll that moves as the song plays, four demo songs, and a list of commands to tap. White page with bright note colors, similar in spirit to Strudel or a live coding music editor.">
+<meta name="claude:search" content="A beginner Python playground where you write short programs and hear them play as music. Nine small lessons cover notes, numbers, variables, loops, lists, functions, if and layers, with an editor, a colored note roll that moves as the song plays, four demo songs, a list of commands to tap, and a name and PIN to save work and load it on another computer. White page with bright note colors, similar in spirit to Strudel or a live coding music editor.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@600&family=JetBrains+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css">
@@ -25,6 +25,12 @@ button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
 header{padding-block:18px 12px}
 h1{font-size:34px;margin-bottom:12px}
 nav{display:flex;flex-wrap:wrap;gap:8px}
+#who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+#who label{font-weight:700}
+#who input{font:inherit;color:inherit;background:#fff;min-height:44px;padding:6px 12px;border:2px solid var(--line);border-radius:10px;width:210px;margin-right:6px}
+#who #pin{width:84px}
+#who input:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#wmsg{font-weight:700}
 #demos{margin-top:8px;align-items:center}
 #demos strong{margin-right:4px}
 nav button[aria-current=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -33,6 +39,13 @@ nav button[aria-current=true]{background:var(--ink);color:#fff;border-color:var(
   <h1>Code a song</h1>
   <nav id="nav" aria-label="Lessons"></nav>
   <nav id="demos" aria-label="Demo songs"><strong>Demo songs</strong></nav>
+  <form id="who">
+    <label for="nm">Name</label><input id="nm" autocomplete="off" maxlength="60">
+    <label for="pin">4-digit PIN</label><input id="pin" inputmode="numeric" maxlength="4" autocomplete="off">
+    <button id="save" type="button">Save my work</button>
+    <button id="load" type="button">Load my work</button>
+    <span id="wmsg" role="status"></span>
+  </form>
 </header>
 
 <style>
@@ -185,7 +198,7 @@ sound("bell")
 for note in ["E", "G", "C5", "G", "A", "C5", "B", "G"]:
     play(note)`,
  go:'Try it: turn Repeat on. Then change the sound of one layer.'},
-{tab:'My song', say:'Make your own song here. Your code is saved on this computer.',
+{tab:'My song', say:'Make your own song here. Save it with your name and PIN.',
  code:`tempo(120)
 sound("piano")
 
@@ -635,6 +648,55 @@ if (ready) {
   $('msg').hidden = false; $('msg').textContent = 'Python did not load. Check the internet connection and reload the page.';
 }
 open(Math.min(LESSONS.length - 1, +get('at') || 0));
+
+// ---------- Save and load with a name and PIN ----------
+// Goes to the Code a Song Save script, attached to the Code a Song Google Sheet (Songs tab).
+const SAVE_URL = 'https://script.google.com/macros/s/AKfycbyp89i2HeiBxdmiJlXRMEbR7-DS2gIdWytKq4r2OqdxC5RjAmBaRN82OExUAgPhlOmH/exec';
+const SAVE_TAB = 'Code a song';
+const LIVE = /github\.io$/.test(location.hostname);
+let busy = false, sure = false;
+const tell = t => { $('wmsg').textContent = t; };
+function work(){
+  const code = {}; LESSONS.forEach((l,i) => { const c = get('code' + i); if (c !== null && c !== l.code) code[l.tab] = c; });
+  return code;
+}
+async function send(action, extra){
+  if (busy) return null;
+  const name = $('nm').value.trim(), pin = $('pin').value.trim();
+  if (!name) { tell('Type your name first.'); $('nm').focus(); return null; }
+  if (!/^\d{4}$/.test(pin)) { tell('Your PIN must be 4 digits.'); $('pin').focus(); return null; }
+  if (!LIVE) { tell('Saving only works on the class website.'); return null; }
+  put('name', name); busy = true; tell(action === 'saveDraft' ? 'Saving...' : 'Loading...');
+  try {
+    const res = await fetch(SAVE_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action, tab:SAVE_TAB, name, pin, ...extra})});
+    return await res.json();
+  } catch { return {ok:false, error:'Could not reach the server. Check your internet.'}; }
+  finally { busy = false; }
+}
+$('save').onclick = async () => {
+  sure = false;
+  const code = work();
+  if (!Object.keys(code).length) return tell('Change some code first, then save.');
+  const data = JSON.stringify({v:1, code});
+  if (data.length > 45000) return tell('That is too much code to save.');
+  const res = await send('saveDraft', {data}); if (!res) return;
+  tell(res.ok ? 'Saved at ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + '. Remember your PIN.' : res.error || 'It did not save. Try again.');
+};
+$('load').onclick = async () => {
+  if (!sure && LIVE && $('nm').value.trim() && /^\d{4}$/.test($('pin').value.trim()) && Object.keys(work()).length) {
+    sure = true; return tell('This replaces the code on this computer. Click Load again to do it.');
+  }
+  sure = false;
+  const res = await send('loadDraft', {}); if (!res) return;
+  if (!res.ok) return tell(res.error || 'No saved work found.');
+  let code; try { code = JSON.parse(res.data).code; } catch {}
+  if (!code || typeof code !== 'object') return tell('The saved work could not be read.');
+  LESSONS.forEach((l,i) => put('code' + i, typeof code[l.tab] === 'string' ? code[l.tab] : null));
+  open(at); tell('Your work is loaded.');
+};
+$('nm').value = get('name') || '';
+$('nm').oninput = $('pin').oninput = () => { sure = false; };
+$('who').onsubmit = e => e.preventDefault();
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (cm && !on) draw(); }, 150); });
 }
 </script>
