@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Code a song</title>
-<meta name="claude:search" content="A beginner Python playground where you write short programs and hear them play as music. Nine small lessons cover notes, numbers, variables, loops, lists, functions, if and layers, with an editor, a colored note roll that moves as the song plays, four demo songs, a list of commands to tap, and a name and PIN to save work and load it on another computer. White page with bright note colors, similar in spirit to Strudel or a live coding music editor.">
+<meta name="claude:search" content="A beginner Python live coding playground where you write short programs, hear them play as music, and hear changes as you type. Nine small lessons cover notes, numbers, variables, loops, lists, functions, if and layers, with an editor, a colored note roll that moves as the song plays, four demo songs, a list of commands to tap, and a name and PIN to save work and load it on another computer. White page with bright note colors, similar in spirit to Strudel or a live coding music editor.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@600&family=JetBrains+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css">
@@ -458,14 +458,14 @@ if (ready) {
     });
   }
 }
-function run(code){
+function run(code, limit = 1500){
   ev = []; cur = 0; end = 0; spb = .5; voice = 'piano'; printed = ''; layer = 1; spots = {};
   const bare = code.split('\n').findIndex(l => /^\s*layer(_\d+)?\s*(#.*)?$/.test(l));
   if (bare >= 0) return {line:bare+1, text:`Line ${bare+1}: Add ( ) at the end, like layer_2().`};
   Sk.configure({
     output:s => { if (printed.length < 5000) printed += s; },
     read:f => { const F = Sk.builtinFiles && Sk.builtinFiles.files; if (!F || F[f] === undefined) throw 'File not found: ' + f; return F[f]; },
-    __future__:Sk.python3, execLimit:1500
+    __future__:Sk.python3, execLimit:limit
   });
   Sk.execStart = Date.now();
   try { Sk.importMainWithBody('<stdin>', false, code, false); return null; }
@@ -504,6 +504,7 @@ function explain(e, code){
 
 // ---------- Sound ----------
 let ac, bus, noise, timer, raf, t0 = 0, next = 0, lap = 0, on = false, loop = false;
+let planned = 0, skip = 0;   // times up to which sounds are already scheduled
 function audio(){
   if (!ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -548,7 +549,7 @@ function start(){
   const c = ac.createDynamicsCompressor(); bus.connect(c).connect(ac.destination);
   bus.out = c;
   ev.sort((a,b) => a.t - b.t);
-  t0 = ac.currentTime + .1; next = 0; lap = 0; on = true;
+  t0 = ac.currentTime + .1; next = 0; lap = 0; skip = 0; on = true;
   timer = setInterval(pump, 25); pump(); raf = requestAnimationFrame(frame);
 }
 function pump(){
@@ -560,9 +561,19 @@ function pump(){
     }
     const t = t0 + lap*end + ev[next].t;
     if (t > far) break;
-    fire(ev[next++], Math.max(t, ac.currentTime));
+    const e = ev[next++];
+    if (t > skip) fire(e, Math.max(t, ac.currentTime));
   }
+  planned = far;
   if (!loop && next >= ev.length && ac.currentTime > t0 + (lap+1)*end + .3) quiet();
+}
+// Trade the old song for the new one without stopping. Keeps the same beat.
+function swap(oldBeat, oldEnd){
+  const n = Math.max(0, ac.currentTime - t0), x = (loop ? n % oldEnd : n) * spb/oldBeat;
+  ev.sort((a,b) => a.t - b.t);
+  t0 = ac.currentTime - (loop ? x % end : x) - (n ? 0 : ac.currentTime - t0);
+  lap = 0; skip = planned;
+  next = ev.findIndex(e => t0 + e.t > skip); if (next < 0) next = ev.length;
 }
 function quiet(){
   clearInterval(timer); cancelAnimationFrame(raf); on = false;
@@ -574,7 +585,8 @@ function quiet(){
 
 // ---------- Picture ----------
 let lit = [], marks = [], px = 90, blocks = [];
-function draw(){
+function draw(keep){
+  const was = $('roll').scrollLeft;
   // One group of rows per layer, with a dotted line between groups.
   const layers = [...new Set(ev.map(e => e.layer))].sort((a,b) => a - b), many = layers.length > 1, gap = 12;
   const groups = layers.map(n => [...new Set(ev.filter(e => e.layer === n).map(e => e.midi))].sort((a,b) => b - a));
@@ -597,7 +609,7 @@ function draw(){
   $('lane').style.width = end*px + 8 + 'px';
   $('lane').innerHTML = grid + lines + ev.map((e,i) => `<b data-i="${i}" style="left:${e.t*px+2}px;width:${Math.max(8, e.d*px-4)}px;top:${rowY[e.layer + ':' + e.midi] + 1.5}px;height:${h-3}px;background:${e.color};${h<20?'font-size:'+Math.max(9,h-5)+'px;border-radius:4px':''}">${e.label}</b>`).join('') + '<div id="head"></div>';
   blocks = [...$('lane').querySelectorAll('b')];
-  $('roll').scrollLeft = 0;
+  $('roll').scrollLeft = keep ? was : 0;
 }
 function frame(){
   if (!on) return;
@@ -629,7 +641,29 @@ function show(err){
   if (err && err.line) bad = cm.addLineClass(err.line-1, 'background', 'bad');
   $('out').hidden = !printed; $('out').textContent = printed || '';
 }
+// Live coding: a moment after each change, run the code and update the picture and the sound.
+// Half-typed code is ignored, so the last working song keeps going. Help shows after a pause.
+let soon, help;
+function live(){
+  const old = {ev, end, spb, printed};
+  const err = run(cm.getValue(), 300);
+  if (err) {
+    ({ev, end, spb, printed} = old);
+    help = setTimeout(() => show(err), 1500);
+    return;
+  }
+  const y = $('ed').getBoundingClientRect().top;
+  if (on) { if (ev.length) swap(old.spb, old.end); else quiet(); }
+  lit = []; mark([]); draw(true); show(null);
+  scrollBy(0, $('ed').getBoundingClientRect().top - y);   // keep the code still if the picture changes height
+}
+function changed(){
+  clearTimeout(soon); clearTimeout(help);
+  if (!$('msg').hidden) show(null);
+  soon = setTimeout(live, 250);
+}
 function open(i){
+  clearTimeout(soon); clearTimeout(help);
   if (on) quiet();
   at = i; put('at', i); const L = LESSONS[i];
   $('name').textContent = L.tab; $('say').textContent = L.say; $('try').textContent = L.go;
@@ -640,6 +674,7 @@ function open(i){
 }
 function play(){
   if (!cm) return;
+  clearTimeout(soon); clearTimeout(help);
   if (on) quiet();
   const err = run(cm.getValue());
   if (!err && !ev.length && !printed) printed = 'No notes yet. Add a line like play("C").';
@@ -668,7 +703,7 @@ if (ready) {
   cm = CodeMirror($('ed'), {mode:'python', lineNumbers:true, indentUnit:4, lineWrapping:true, viewportMargin:Infinity,
     extraKeys:{'Ctrl-Enter':play, 'Cmd-Enter':play, Tab:c => c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection('    '), 'Shift-Tab':'indentLess'}});
   cm.getInputField().setAttribute('aria-label', 'Your Python code');
-  cm.on('change', () => { if (!loading) { put('code' + at, cm.getValue()); if (bad) show(null); } });
+  cm.on('change', () => { if (!loading) { put('code' + at, cm.getValue()); changed(); } });
   $('play').disabled = false; $('play').textContent = 'Play';
 } else {
   $('play').textContent = 'Not loaded';
